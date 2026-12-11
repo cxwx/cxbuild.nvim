@@ -36,32 +36,32 @@ dispatch through a single `exec()` call no matter what the project uses.
 
 ## Setup
 
-With lazy.nvim (use `dir` for a local checkout, or the repo url):
+With lazy.nvim:
 
 ```lua
 {
-  "cxzx/cxbuild.nvim", -- or: dir = "~/software/nvim/cxbuild.nvim",
+  "cxwx/cxbuild.nvim",
   cmd = "CxBuild",
-  config = function(_, opts) require("cxbuild").setup(opts) end,
+  opts = {},
 }
 ```
 
 `route` maps detected ids to your commands (task runner, makeprg, whatever you
-use). Route semantics:
+use) — pass it inside `opts`. Route semantics:
 
 - `"cmd<CR>"` — executed immediately (`vim.cmd`)
 - `"cmd "` — placed on the command-line so you can complete arguments
 - `function(entry)` — called with the current entry (`{ id, dir, marker }`)
 
 ```lua
-require("cxbuild").setup({
+{
   route = {
     cmake = { build = "make<CR>", test = "ctest<CR>" },
     make  = { build = "make<CR>" },
     cargo = { build = "cargo build<CR>", run = "cargo run<CR>" },
     xmake = { build = "xmake<CR>", clean = "xmake clean<CR>" },
   },
-})
+}
 ```
 
 Recommended default keymaps (`<leader>b` prefix):
