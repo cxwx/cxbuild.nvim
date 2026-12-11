@@ -8,6 +8,11 @@ markers nearest-first (a subproject overrides its parent in a monorepo). One
 entry is *current*; you can pin another one per project. Your keymaps then
 dispatch through a single `exec()` call no matter what the project uses.
 
+It ships **no build commands of its own**: detection is automatic, execution is
+yours to wire. That wiring — the `route` table — is the entire configuration,
+and it is deliberately free-form: point it at a task runner, `:make`, a
+terminal, an LSP request, anything.
+
 ## Why
 
 - overseer.nvim only *lists* templates that are available — it never decides
@@ -26,6 +31,8 @@ dispatch through a single `exec()` call no matter what the project uses.
   unlike `.solution.toml` you won't wonder where it came from
 - `exec(action)` routes to your commands; anything without a route warns
   instead of guessing
+- Optional `fallback`: with no marker anywhere, answer by buffer filetype —
+  a pseudo-entry that routes, pins and picks like any other
 - `:CxBuild` picker with completion, `clear` to unpin
 - Extensible: pass your own rules or route ids
 
@@ -42,16 +49,28 @@ With lazy.nvim:
 {
   "cxwx/cxbuild.nvim",
   cmd = "CxBuild",
-  opts = {},
+  opts = {
+    route = { ... },  -- required: see "Configure the routes" below
+  },
 }
 ```
 
-`route` maps detected ids to your commands (task runner, makeprg, whatever you
-use) — pass it inside `opts`. Route semantics:
+## Configure the routes (required)
+
+This is the one part you must set up yourself — `opts = {}` alone gives you
+detection and pinning, but every `exec()` will warn *"no route"* until you say
+where each build system's actions go. Nothing is guessed and nothing is run
+that you did not write down.
+
+`route` maps detected ids to actions. Both sides are free-form: the ids come
+from your rules (`cmake`, `make`, …), the actions are whatever strings your
+keymaps pass to `exec()` (`build`, `test`, …). Three value forms:
 
 - `"cmd<CR>"` — executed immediately (`vim.cmd`)
 - `"cmd "` — placed on the command-line so you can complete arguments
-- `function(entry)` — called with the current entry (`{ id, dir, marker }`)
+- `function(entry)` — full control; `entry` is `{ id, dir, marker }`
+
+### Example 1: plain commands, no other plugin
 
 ```lua
 {
@@ -63,6 +82,73 @@ use) — pass it inside `opts`. Route semantics:
   },
 }
 ```
+
+### Example 2: `:make` with quickfix, via a function
+
+`function` routes see the detected entry, so you can act on its directory
+(subprojects, out-of-tree builds):
+
+```lua
+route = {
+  make = {
+    build = function(e)
+      -- cd to the marker dir; errors land in the quickfix
+      vim.bo.makeprg = "make -C " .. vim.fn.shellescape(e.dir)
+      vim.cmd("make")
+    end,
+  },
+}
+```
+
+### Example 3: a task runner ([neovim-tasks](https://github.com/Shatur/neovim-tasks))
+
+Routes are just command-line text, so they reach *any* plugin through its
+user commands:
+
+```lua
+route = {
+  cmake = {
+    conf  = "Task start cmake configure<CR>",
+    build = "Task start cmake build<CR>",
+    test  = "Task start cmake ctest<CR>",
+    debug = "Task start cmake debug ",
+  },
+  cargo = { run = "Task start cargo run<CR>" },
+}
+```
+
+Note the plugins behind these commands do **not** become dependencies: cxbuild
+never loads them, and by the time `exec()` fires the command, lazy.nvim's
+`cmd` stub (declare `cmd = "Task"` on the task runner's spec) loads the target
+on first use. A route pointing at something you haven't installed fails with
+a plain `E492` at exec time — startup is never affected.
+
+### Example 4: fallback by filetype (`fallback` option)
+
+Some projects have no build system in sight — a loose `main.cpp` you build
+with `g++` by hand. `fallback` entries are tried in order when no marker
+matches anywhere, against the buffer's filetype:
+
+```lua
+opts = {
+  fallback = { { id = "cpp", ft = { "cpp" } } },
+  route = {
+    cpp = {
+      build = function()
+        vim.bo.makeprg = "g++ -O2 " .. vim.fn.shellescape(vim.fn.expand("%:p"))
+        vim.cmd("make")  -- :make goes through the shell, so $(pkg-config ...)
+                          -- in your args expands there; errors hit the quickfix
+      end,
+    },
+  },
+}
+```
+
+The pseudo-entry behaves like a detected one: it is routed, pinnable
+(`:CxBuild cpp`), and shows in the picker with marker `ft:cpp`. The id is
+yours to choose — it only has to match a key in `route`.
+
+## Keymaps
 
 Recommended default keymaps (`<leader>b` prefix):
 

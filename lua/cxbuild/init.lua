@@ -18,6 +18,7 @@ M.rules = {
 }
 
 M.route = {}      -- setup{route=} 注入: { id = { action = "cmd<CR>" | "cmd " | function } }
+M.fallback = {}   -- setup{fallback=} 注入: 无 marker 兜底 { { id=, ft={...} } }, 按 ft 命中首个
 M.persist = true  -- pin 持久化到 <root>/cxbuild (可见文件, 好发现好删)
 
 local pins = {}   -- [root] = id | false (已读过文件, 无 pin)
@@ -26,6 +27,7 @@ function M.setup(opts)
   opts = opts or {}
   if opts.rules then M.rules = opts.rules end
   M.route = opts.route or M.route
+  M.fallback = opts.fallback or M.fallback
   M.persist = opts.persist ~= false
   M.command()
 end
@@ -53,6 +55,15 @@ function M.detect(bufnr)
     local parent = vim.fs.dirname(d)
     if parent == d then break end            -- 到文件系统根
     d = parent
+  end
+  if #out == 0 then  -- 兜底: 无 marker 按 ft 出伪 entry, id 照常 route/pin/pick
+    local ft = vim.bo[bufnr].filetype
+    for _, f in ipairs(M.fallback) do
+      if vim.tbl_contains(f.ft, ft) then
+        out[1] = { id = f.id, dir = dir, marker = "ft:" .. ft }
+        break
+      end
+    end
   end
   return out
 end
